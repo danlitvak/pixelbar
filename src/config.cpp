@@ -17,8 +17,9 @@ void ConfigCommit(const Config& c) {
   g_cfg = c;
 }
 
+// "hours" is not in the default order: it shows nothing until config.json gives it a command.
 const char* const kSectionNames[] = {"clock", "year",  "media",   "agents", "limits",   "ai",
-                                     "calendar", "slack", "weather", "system", "processes"};
+                                     "calendar", "slack", "weather", "system", "processes", "hours"};
 const int kSectionCount = (int)std::size(kSectionNames);
 
 std::wstring ConfigPath() { return ExeDir() + L"\\config.json"; }
@@ -90,6 +91,9 @@ bool LoadConfig(Config& c) {
   d.diskWarnGB = num(j["disk"]["warnGB"], d.diskWarnGB, 0, 1000);
   d.pagefileWarnGB = num(j["pagefile"]["warnGB"], d.pagefileWarnGB, 0, 1000);
   d.claude5h = flag(j["limits"]["claude5h"], d.claude5h);
+  const JVal& hr = j["hours"];
+  if (hr["command"].t == JVal::Str) d.hoursCommand = hr["command"].s;
+  d.hoursMinutes = num(hr["minutes"], d.hoursMinutes, 1, 60);
   c = d;
   return true;
 }
@@ -121,13 +125,15 @@ bool SaveConfig(const Config& c) {
            "  \"ink\": { \"dim\": %d, \"faint\": %d, \"background\": %d },\n"
            "  \"disk\": { \"warnGB\": %d },\n"
            "  \"pagefile\": { \"warnGB\": %d },\n"
-           "  \"limits\": { \"claude5h\": %s }\n"
+           "  \"limits\": { \"claude5h\": %s },\n"
+           "  \"hours\": { \"command\": %s, \"minutes\": %d }\n"
            "}\n",
            JQuote(c.monitor).c_str(), c.scale, c.width, c.marginX, c.marginY, kAlign[std::clamp(c.valign, 0, 2)],
            c.reserve ? "true" : "false", sections.c_str(), c.clock24h ? "true" : "false", c.clockSeconds ? "true" : "false", c.clockScale,
            c.agentMax, c.doneMinutes, c.staleMinutes, c.claude ? "true" : "false", c.codex ? "true" : "false",
            JQuote(c.place).c_str(), c.lat, c.lon, c.fahrenheit ? "true" : "false", c.calDays, c.calMax, c.slackMax,
            c.procRows, c.procByCpu ? "cpu" : "ram", JQuote(c.pingHost).c_str(), c.gpu ? "true" : "false", c.fps,
-           c.dim, c.faint, c.background, c.diskWarnGB, c.pagefileWarnGB, c.claude5h ? "true" : "false");
+           c.dim, c.faint, c.background, c.diskWarnGB, c.pagefileWarnGB, c.claude5h ? "true" : "false",
+           JQuote(c.hoursCommand).c_str(), c.hoursMinutes);
   return WriteAll(ConfigPath(), buf);
 }

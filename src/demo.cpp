@@ -68,7 +68,8 @@ std::vector<float> Wave(int n, double base, double amp, double seed) {
 }  // namespace
 
 int64_t DemoFill(int64_t t, MediaState& media, AudioState& audio, SysState& sys, std::vector<Agent>& agents,
-                 UsageState& usage, WeatherState& weather, CalendarState& calendar, SlackState& slack, AiToday& ai) {
+                 UsageState& usage, WeatherState& weather, CalendarState& calendar, SlackState& slack, AiToday& ai,
+                 HoursState& hours) {
   const int64_t now = LocalMs(2026, 10, 21, 14, 32, 5) + t, today = LocalMs(2026, 10, 21, 0, 0, 0);
   auto at = [&](int day, int h, int m) { return today + day * kDay + h * kHour + m * kMin; };
   const double sec = t / 1000.0;
@@ -128,6 +129,22 @@ int64_t DemoFill(int64_t t, MediaState& media, AudioState& audio, SysState& sys,
       ai.claudeHours[h] = claude[h] * 1000;
       ai.codexHours[h] = codex[h] * 1000;
     }
+  }
+
+  hours = HoursState{};
+  hours.configured = true;
+  if (t >= 520) {
+    hours.ok = true;
+    // name, today, this week (estimate, low, high), this month, weekly target
+    hours.projects = {{"Client app", 2.4f, 14.6f, 11.2f, 19.8f, 38.5f, 20.f},
+                      {"Storefront", 0.8f, 5.1f, 3.9f, 7.0f, 12.3f, 0.f},
+                      {"Course notes", 0.f, 2.2f, 1.6f, 3.1f, 9.4f, 0.f}};
+    hours.today = 3.2f, hours.week = 21.9f, hours.month = 60.2f;
+    hours.timer = true;
+    hours.timerName = "Client app";
+    hours.timerNote = "phone testing";
+    hours.timerMinutes = 42;
+    hours.fetchedAt = now;
   }
 
   weather = WeatherState{};

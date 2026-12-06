@@ -65,6 +65,7 @@ struct App {
   CalendarState calendar;
   SlackState slack;
   AiToday ai;
+  HoursState hours;
   bool settings = false, autostart = false, icalSet = false, ical2Set = false, slackSet = false;
   std::string flash;
   int64_t flashUntil = 0;
@@ -353,8 +354,10 @@ void Render() {
   if (!g.bits) return;
   int64_t now = NowMs(), shown = now;
   if (g.demo) {
-    shown = DemoFill(now - g.startMs, g.media, g.audio, g.sys, g.agents, g.usage, g.weather, g.calendar, g.slack, g.ai);
+    shown = DemoFill(now - g.startMs, g.media, g.audio, g.sys, g.agents, g.usage, g.weather, g.calendar, g.slack, g.ai,
+                     g.hours);
   } else {
+    g.hours = HoursSnapshot();
     g.media = MediaSnapshot();
     g.agents = AgentsSnapshot();
     g.usage = UsageSnapshot();
@@ -379,6 +382,7 @@ void Render() {
   in.calendar = &g.calendar;
   in.slack = &g.slack;
   in.ai = &g.ai;
+  in.hours = &g.hours;
   in.hoverId = g.hoverId;
   in.hoverIndex = g.hoverIndex;
   in.hovering = g.tracking;
@@ -566,6 +570,7 @@ void ReloadConfig() {
   Layout();
   AgentsRescan();
   OnlineKick();
+  HoursKick();
   RequestRender();
 }
 
@@ -973,6 +978,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     AgentsStart(g.hwnd);
     OnlineStart(g.hwnd);
     TodayStart(g.hwnd);
+    HoursStart(g.hwnd);
   }
   if (dumpSettings) {
     g.settings = true;

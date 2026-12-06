@@ -15,7 +15,8 @@ about 30 MB.
 
 ## Widgets
 
-In the default order; turn them on, off and reorder them in **Settings**.
+In the default order; turn them on, off and reorder them in **Settings**. Hours is off until
+`config.json` gives it a command.
 
 | Widget | Shows | Source |
 |---|---|---|
@@ -30,6 +31,7 @@ In the default order; turn them on, off and reorder them in **Settings**.
 | Weather | now (dot-matrix), next 8 hours, next 6 days | open-meteo.com, no key |
 | System | CPU + per-core, GPU load / temp / watts / fan, VRAM, RAM, committed memory against its limit and the size of the pagefile (flashing once the pagefile outgrows its line), each fixed disk (flashing under the low-space line), network rate + latency | GetSystemTimes, NVML (NVIDIA), GlobalMemoryStatusEx, GetPerformanceInfo, GetIfTable2, ICMP |
 | Processes | heaviest apps grouped by name (Chrome's dozens of processes are one row), by RAM or CPU | NtQuerySystemInformation |
+| Hours | hours per project from a time tracker: a bar for this week (solid up to the estimate, faint on to its high end, a tick at the weekly target), then today, this week and this month; the week's total in the header; a running timer on its own row | any local command that prints the JSON below |
 
 <p align="center">
   <img src="docs/detail-top.png" width="600" alt="Close-up at 2x: the dot-matrix clock, the year as a grid of days, and the media player with an Atkinson-dithered cover">
@@ -156,6 +158,25 @@ tool results, and Claude's cache writes), **CACHE** is context re-read from the 
 cache, which is most of the total because every request re-reads the conversation so
 far, and **OUT** is what the models wrote.
 
+## Where hours come from
+
+pixelbar does not count hours itself. Every few minutes it runs the command in
+`hours.command` with no window, at below-normal priority, and draws the one JSON object the
+command prints:
+
+```json
+{ "projects": [ { "name": "Client app", "label": "Client", "today": 2.4, "week": 14.6,
+                  "week_low": 11.2, "week_high": 19.8, "month": 38.5, "target": 20 } ],
+  "total": { "today": 3.2, "week": 21.9, "month": 60.2 },
+  "timer": { "name": "Client app", "minutes": 42, "note": "phone testing" } }
+```
+
+Hours are decimal. `label` is an optional shorter name for the row, `week_low` and
+`week_high` an optional range around `week`, `target` hours a week or `null`, and `timer`
+is `null` when none runs. `{ "error": "..." }` is shown as it is. A run that fails keeps the
+last good numbers on screen. The command runs with your rights, like anything else you put
+in a config file.
+
 ## Config
 
 `bin\config.json` is written by Settings and reloads when edited by hand.
@@ -166,7 +187,7 @@ far, and **OUT** is what the models wrote.
 | `scale` | `0` | physical px per pixel; `0` = from the monitor's DPI |
 | `width`, `marginX`, `marginY`, `valign` | `300`, `24`, `28`, `"top"` | |
 | `reserve` | `true` | keep windows out of the column's strip |
-| `sections` | all eleven | order and selection |
+| `sections` | the first eleven | order and selection; add `"hours"` for that widget |
 | `clock` | `{ "24h": true, "seconds": true, "dotPitch": 4 }` | |
 | `agents` | `{ "max": 6, "doneMinutes": 45, "staleMinutes": 15, ... }` | |
 | `weather` | `{ "place": "Vancouver", "lat": 49.2827, "lon": -123.1207, "fahrenheit": false }` | |
@@ -176,6 +197,7 @@ far, and **OUT** is what the models wrote.
 | `disk` | `{ "warnGB": 5 }` | the low-disk alarm line; `0` turns it off |
 | `pagefile` | `{ "warnGB": 48 }` | the pagefile alarm line; `0` turns it off |
 | `limits` | `{ "claude5h": true }` | `false` hides Claude's five-hour window, for plans that have none |
+| `hours` | `{ "command": "", "minutes": 5 }` | the command that prints the hours JSON, and how often it runs (1 to 60) |
 
 ## Design notes
 
@@ -206,7 +228,8 @@ far, and **OUT** is what the models wrote.
 settings panel · `motion.cpp` stacking, springs and dither fades · `media.cpp` SMTC ·
 `audio.cpp` Core Audio · `sysinfo.cpp` counters, NVML, processes · `agents.cpp` Claude /
 Codex log readers and limits · `today.cpp` today's usage from the same logs ·
-`online.cpp` WinHTTP, Credential Manager, weather, iCal parser, Slack · `demo.cpp` the
+`online.cpp` WinHTTP, Credential Manager, weather, iCal parser, Slack · `hours.cpp` runs
+the hours command and reads its JSON · `demo.cpp` the
 `--demo` data · `config.cpp` · `main.cpp` the window, frame pump and recorder.
 
 ## Known gaps

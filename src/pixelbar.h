@@ -117,6 +117,8 @@ struct Config {
   int diskWarnGB = 5;  // a fixed disk with less free space flashes and Windows is told; 0 = off
   int pagefileWarnGB = 48;  // a pagefile grown past this flashes and Windows is told; 0 = off
   bool claude5h = true;  // Claude's five-hour window; plans without one (Ultra) turn it off
+  std::string hoursCommand;  // prints the HOURS widget's JSON; empty = the widget asks for one
+  int hoursMinutes = 5;      // how often it is run
 };
 extern Config g_cfg;  // written only on the UI thread; other threads read ConfigCopy()
 extern const char* const kSectionNames[];
@@ -274,6 +276,27 @@ struct AiToday {
 void TodayStart(HWND notify);
 AiToday TodaySnapshot();
 
+// ---- hours.cpp (hours per project, from a local command that prints JSON) ----
+
+struct HoursProject {
+  std::string name;
+  float today = 0, week = 0, weekLow = 0, weekHigh = 0, month = 0;  // hours
+  float target = 0;                                                 // hours a week, 0 = none
+};
+struct HoursState {
+  bool configured = false, ok = false;
+  std::string error;
+  std::vector<HoursProject> projects;
+  float today = 0, week = 0, month = 0;  // totals
+  bool timer = false;                    // a timer is running in the tracker
+  std::string timerName, timerNote;
+  int timerMinutes = 0;                  // as of fetchedAt
+  int64_t fetchedAt = 0;
+};
+void HoursStart(HWND notify);
+HoursState HoursSnapshot();
+void HoursKick();  // run the command again now (the config changed)
+
 // ---- online.cpp (weather, calendar, Slack; one worker thread) ---------------
 
 struct WeatherHour {
@@ -337,7 +360,8 @@ constexpr const wchar_t* kSecretIcal2 = L"pixelbar:ical2";  // a second calendar
 // --demo: overwrites every widget's state with made-up data, staged over the first second
 // after launch (t = ms since then); returns the pinned "now" the widgets should show.
 int64_t DemoFill(int64_t t, MediaState& media, AudioState& audio, SysState& sys, std::vector<Agent>& agents,
-                 UsageState& usage, WeatherState& weather, CalendarState& calendar, SlackState& slack, AiToday& ai);
+                 UsageState& usage, WeatherState& weather, CalendarState& calendar, SlackState& slack, AiToday& ai,
+                 HoursState& hours);
 
 // ---- ui.cpp -----------------------------------------------------------------
 
@@ -365,6 +389,7 @@ struct UiInput {
   const CalendarState* calendar = nullptr;
   const SlackState* slack = nullptr;
   const AiToday* ai = nullptr;
+  const HoursState* hours = nullptr;
   int hoverId = HIT_NONE, hoverIndex = -1;
   bool hovering = false;  // pointer anywhere over the column
   bool settings = false, autostart = false, icalSet = false, ical2Set = false, slackSet = false;

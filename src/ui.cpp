@@ -608,6 +608,75 @@ int AiTodaySection(Canvas& c, int y, const UiInput& in) {
   return y + kBarH + 3;
 }
 
+// ---- hours -------------------------------------------------------------------
+
+std::string Hrs(float h) {
+  char b[16];
+  snprintf(b, sizeof b, h >= 99.95f ? "%.0f" : "%.1f", h);
+  return b;
+}
+
+// Hours per project, from a local tracker. One row each: a bar for this week (solid up to
+// the estimate, faint on to its high end, a tick at the weekly target if there is one), then
+// today, this week and this month. A running timer gets a row of its own.
+int Hours(Canvas& c, int y, const UiInput& in) {
+  const HoursState& hs = *in.hours;
+  y = Header(c, y, "HOURS", hs.ok ? Hrs(hs.week) + " H THIS WEEK" : std::string());
+  if (!hs.configured) {
+    c.Text(0, y, "SET HOURS.COMMAND IN CONFIG.JSON", FontId::Caps, Lo());
+    return y + kCap;
+  }
+  if (!hs.ok) {
+    c.Text(0, y, FitText(hs.error.empty() ? "READING" : hs.error, FontId::Caps, c.w), FontId::Caps, Lo());
+    return y + kCap;
+  }
+  constexpr int kN = 3;
+  static const char* const kCols[kN] = {"TODAY", "WEEK", "MONTH"};
+  const int nameW = c.w * 30 / 100, barW = c.w * 20 / 100, left = nameW + 4 + barW + 2;
+  auto right = [&](int i) { return left + (c.w - left) * (i + 1) / kN; };
+  for (int i = 0; i < kN; i++) TextR(c, right(i), y, kCols[i], FontId::Caps, Lo());
+  y += kLine;
+  float scale = 0;
+  for (const HoursProject& p : hs.projects) scale = std::max({scale, p.week, p.weekHigh, p.target});
+  for (const HoursProject& p : hs.projects) {
+    if (!Room(y)) break;
+    bool any = p.week >= 0.05f || p.month >= 0.05f;
+    c.Text(0, y, FitText(p.name, FontId::Caps, nameW), FontId::Caps, any ? Mid() : Lo());
+    const int bx = nameW + 4;
+    if (scale > 0) {
+      int solid = std::min(barW, (int)std::lround(p.week / scale * barW));
+      if (p.week >= 0.05f) solid = std::max(solid, 1);
+      int high = std::clamp((int)std::lround(p.weekHigh / scale * barW), solid, barW);
+      c.Fill(bx, y + 1, solid, 5, kHi);
+      c.Fill(bx + solid, y + 1, high - solid, 5, Lo());
+      if (high < barW) c.Fill(bx + high, y + 5, barW - high, 1, Alpha(g_cfg.faint / 2));
+      if (p.target > 0) {
+        int tx = bx + std::clamp((int)std::lround(p.target / scale * barW), 1, barW) - 1;
+        c.Fill(tx, y, 1, 7, p.week >= p.target ? kBlack : Mid());
+      }
+    }
+    const float v[kN] = {p.today, p.week, p.month};
+    for (int i = 0; i < kN; i++) {
+      if (v[i] < 0.05f)
+        TextR(c, right(i), y, "-", FontId::Text, Lo());
+      else
+        TextR(c, right(i), y, Hrs(v[i]), FontId::Text, i == 1 ? kHi : Mid());
+    }
+    y += kLine;
+  }
+  if (hs.timer && Room(y)) {
+    int mins = hs.timerMinutes + (int)(std::max<int64_t>(0, in.now - hs.fetchedAt) / 60000);
+    char el[16];
+    snprintf(el, sizeof el, "%d:%02d", mins / 60, mins % 60);
+    int x = c.Text(0, y, "TIMER", FontId::Caps, kHi) + 6;
+    int rx = TextR(c, c.w, y, el, FontId::Text, kHi);
+    std::string what = hs.timerNote.empty() ? hs.timerName : hs.timerName + "  " + hs.timerNote;
+    c.Text(x, y, FitText(what, FontId::Text, rx - x - 8), FontId::Text, Mid());
+    y += kLine;
+  }
+  return y - (kLine - kCap);
+}
+
 // ---- calendar ----------------------------------------------------------------
 
 int Calendar(Canvas& c, int y, const UiInput& in, UiOutput& out) {
@@ -1191,6 +1260,7 @@ size_t Mode(const std::string& s, const UiInput& in) {
     return feed(k.configured, k.ok, k.error, k.msgs.empty());
   }
   if (s == "processes") return in.sys->procs.empty() ? 1 : 2;
+  if (s == "hours") return !in.hours->configured ? 1 : in.hours->ok ? 2 : in.hours->error.empty() ? 5 : 3;
   return 0;
 }
 
@@ -1235,6 +1305,8 @@ void RenderUI(Canvas& c, const UiInput& in, UiOutput& out) {
         end = System(c, start, in, out);
       else if (s == "processes")
         end = Processes(c, start, in, out);
+      else if (s == "hours")
+        end = Hours(c, start, in);
       else
         continue;
       if (end > g_bottom) {  // it ran off the monitor: leave it out whole rather than sliced
